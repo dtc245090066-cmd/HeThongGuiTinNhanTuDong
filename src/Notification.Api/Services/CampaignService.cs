@@ -4,12 +4,14 @@ using Notification.Core.Entities;
 using Notification.Core.Enums;
 using Notification.Infrastructure.Data;
 using Notification.Infrastructure.Messaging;
+using Notification.Core.Realtime;
 
 namespace Notification.Api.Services;
 
 public class CampaignService(
     ApplicationDbContext coSoDuLieu,
     INotificationPublisher notificationPublisher,
+    ICampaignRealtimeNotifier realtimeNotifier,
     ILogger<CampaignService> logger) : ICampaignService
 {
     public async Task<CampaignDetailResponse> TaoChienDichAsync(
@@ -33,6 +35,13 @@ public class CampaignService(
 
         coSoDuLieu.Campaigns.Add(chienDich);
         await coSoDuLieu.SaveChangesAsync(tokenHuy);
+        await realtimeNotifier.PublishCampaignChangedAsync(
+            new Notification.Core.Realtime.CampaignRealtimeEvent(
+                chienDich.Ma,
+                chienDich.TenChienDich,
+                chienDich.TrangThai.ToString(),
+                DateTimeOffset.UtcNow),
+            tokenHuy);
 
         return ChuyenSangChiTiet(chienDich);
     }
@@ -113,6 +122,13 @@ public class CampaignService(
 
         chienDich.TrangThai = CampaignStatus.Processing;
         chienDich.NgayBatDau ??= DateTimeOffset.UtcNow;
+        await realtimeNotifier.PublishCampaignChangedAsync(
+            new CampaignRealtimeEvent(
+                chienDich.Ma,
+                chienDich.TenChienDich,
+                chienDich.TrangThai.ToString(),
+                DateTimeOffset.UtcNow),
+            tokenHuy);
 
         var nguoiNhanDaCoDelivery = chienDich.Deliveries
             .Select(lanGui => lanGui.MaNguoiNhan)
@@ -168,6 +184,23 @@ public class CampaignService(
                     "Khong the publish message vao RabbitMQ. Hay kiem tra broker va thu lai chien dich.";
                 chienDich.TrangThai = CampaignStatus.Draft;
                 await coSoDuLieu.SaveChangesAsync(CancellationToken.None);
+                await realtimeNotifier.PublishCampaignChangedAsync(
+                    new CampaignRealtimeEvent(
+                        chienDich.Ma,
+                        chienDich.TenChienDich,
+                        chienDich.TrangThai.ToString(),
+                        DateTimeOffset.UtcNow),
+                    CancellationToken.None);
+                await realtimeNotifier.PublishDeliveryChangedAsync(
+                    new DeliveryRealtimeEvent(
+                        lanGui.Ma,
+                        chienDich.Ma,
+                        lanGui.MaNguoiNhan,
+                        DeliveryStatus.Pending.ToString(),
+                        lanGui.SoLanThuLai,
+                        lanGui.ThongBaoLoiDayVaoHangDoi,
+                        DateTimeOffset.UtcNow),
+                    CancellationToken.None);
 
                 return TaoKetQuaHangDoi(chienDich, deliveriesMoi.Count, CampaignStartFailure.QueueUnavailable);
             }
@@ -175,10 +208,27 @@ public class CampaignService(
             lanGui.DaDuaVaoHangDoi = true;
             lanGui.ThongBaoLoiDayVaoHangDoi = null;
             await coSoDuLieu.SaveChangesAsync(tokenHuy);
+            await realtimeNotifier.PublishDeliveryChangedAsync(
+                new DeliveryRealtimeEvent(
+                    lanGui.Ma,
+                    chienDich.Ma,
+                    lanGui.MaNguoiNhan,
+                    DeliveryStatus.Pending.ToString(),
+                    lanGui.SoLanThuLai,
+                    null,
+                    DateTimeOffset.UtcNow),
+                tokenHuy);
         }
 
         chienDich.TrangThai = CampaignStatus.Queued;
         await coSoDuLieu.SaveChangesAsync(tokenHuy);
+        await realtimeNotifier.PublishCampaignChangedAsync(
+            new CampaignRealtimeEvent(
+                chienDich.Ma,
+                chienDich.TenChienDich,
+                chienDich.TrangThai.ToString(),
+                DateTimeOffset.UtcNow),
+            tokenHuy);
 
         return TaoKetQuaHangDoi(chienDich, deliveriesMoi.Count, CampaignStartFailure.None);
     }

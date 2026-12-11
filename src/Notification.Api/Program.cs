@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Notification.Api.Services;
 using Notification.Infrastructure.Data;
 using Notification.Infrastructure.Messaging;
+using Notification.Api.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,11 +15,21 @@ builder.Services.AddDbContext<ApplicationDbContext>(tuyChon =>
     tuyChon.UseSqlServer(chuoiKetNoi));
 
 builder.Services.AddScoped<ICampaignService, CampaignService>();
+builder.Services.AddScoped<ICampaignRealtimeNotifier, CampaignRealtimeNotifier>();
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
 builder.Services.AddSingleton<INotificationPublisher, RabbitMqPublisher>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen();
+builder.Services.AddSignalR();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("NotificationClients", policy =>
+        policy.AllowAnyHeader()
+            .AllowAnyMethod()
+            .SetIsOriginAllowed(_ => true)
+            .AllowCredentials());
+});
 
 var app = builder.Build();
 
@@ -34,6 +45,8 @@ app.UseHttpsRedirection();
 
 app.UseAuthorization();
 
+app.UseCors("NotificationClients");
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();

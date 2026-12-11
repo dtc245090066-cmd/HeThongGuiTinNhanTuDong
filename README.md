@@ -324,3 +324,40 @@ Dự án BulkNotificationSystem là bước thực hành xây dựng hệ thốn
 Thông qua dự án, người thực hiện có thể hiểu cách gửi HTTP Request, nhận HTTP Response, trao đổi dữ liệu JSON, xử lý lỗi và kiểm thử API bằng Postman.
 
 Đây là nền tảng ban đầu để tiếp tục phát triển hệ thống gửi thông báo hàng loạt hoàn chỉnh trong các giai đoạn tiếp theo.
+
+## 13. Giao tiếp thời gian thực với SignalR
+
+`Notification.Api` cung cấp SignalR Hub tại:
+
+```text
+http://localhost:5047/hubs/notifications
+```
+
+Các sự kiện thời gian thực:
+
+| Sự kiện | Nội dung |
+|---|---|
+| `CampaignChanged` | Trạng thái chiến dịch thay đổi: `Draft`, `Processing`, `Queued`, `Completed`. |
+| `DeliveryChanged` | Trạng thái một delivery thay đổi: `Pending`, `Sent`, `Failed`. |
+
+JavaScript client có thể kết nối và đăng ký sự kiện:
+
+```javascript
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl("http://localhost:5047/hubs/notifications")
+  .withAutomaticReconnect()
+  .build();
+
+connection.on("CampaignChanged", eventData => {
+  console.log("Campaign:", eventData);
+});
+
+connection.on("DeliveryChanged", eventData => {
+  console.log("Delivery:", eventData);
+});
+
+await connection.start();
+await connection.invoke("JoinCampaign", 1);
+```
+
+Worker kết nối lại Hub, đọc message từ RabbitMQ, cập nhật SQL Server và gửi `ReportDeliveryStatus` cùng `ReportCampaignStatus` để phát sự kiện tới browser/client đang kết nối.

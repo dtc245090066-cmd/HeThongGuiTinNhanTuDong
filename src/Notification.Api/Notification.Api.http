@@ -9,3 +9,8 @@ POST {{Notification.Api_HostAddress}}/api/campaigns/1/start
 Content-Type: application/json
 
 ###
+
+### Notification SignalR hub
+# Kết nối bằng SignalR client tới:
+# ws://localhost:5047/hubs/notifications
+# Các sự kiện: CampaignChanged, DeliveryChanged
