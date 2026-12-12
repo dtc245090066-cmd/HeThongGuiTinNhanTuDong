@@ -10,6 +10,29 @@ Content-Type: application/json
 
 ###
 
+### GraphQL: danh sách gọn cho màn hình tổng quan chiến dịch
+POST {{Notification.Api_HostAddress}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query CampaignOverview { campaigns { ma tenChienDich trangThai soLuongNguoiNhan } }"
+}
+
+###
+
+### GraphQL: chi tiết chiến dịch với danh sách người nhận
+POST {{Notification.Api_HostAddress}}/graphql
+Content-Type: application/json
+
+{
+  "query": "query CampaignDetail($id: Int!) { campaign(id: $id) { ma tenChienDich tieuDe noiDung trangThai ngayTao ngayBatDau ngayHoanThanh soLuongNguoiNhan nguoiNhans { ma hoTen diaChiEmail ngayTao } } }",
+  "variables": {
+    "id": 1
+  }
+}
+
+###
+
 ### Notification SignalR hub
 # Kết nối bằng SignalR client tới:
 # ws://localhost:5047/hubs/notifications

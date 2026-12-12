@@ -121,3 +121,44 @@ Có thể mở [Campaign.Api.http](../src/Campaign.Api/Campaign.Api.http) trong 
 - Tin nhắn chỉ là dữ liệu được quản lý; không có SMS/email provider, Worker hay xác nhận đã gửi.
 - Chưa có cơ sở dữ liệu, xác thực/phân quyền, phân trang hoặc giới hạn tốc độ.
 - Có thể phát triển tiếp bằng persistent storage, logging/monitoring, kiểm thử tự động và tích hợp provider/queue trong phạm vi riêng.
+
+## GraphQL cho màn hình chiến dịch
+
+`Notification.Api` cung cấp GraphQL tại `http://localhost:5047/graphql`. Schema phục vụ màn hình tổng quan và màn hình chi tiết chiến dịch:
+
+- `campaigns` trả danh sách tóm tắt; client tự chọn các trường cần hiển thị.
+- `campaign(id: Int!)` trả chi tiết chiến dịch, gồm nội dung và danh sách người nhận; client cũng chỉ nhận các trường được yêu cầu.
+
+Ví dụ truy vấn tổng quan:
+
+```graphql
+query CampaignOverview {
+  campaigns {
+    ma
+    tenChienDich
+    trangThai
+    soLuongNguoiNhan
+  }
+}
+```
+
+Truy vấn chi tiết với một tập trường rộng hơn:
+
+```graphql
+query CampaignDetail($id: Int!) {
+  campaign(id: $id) {
+    ma
+    tenChienDich
+    tieuDe
+    noiDung
+    trangThai
+    nguoiNhans {
+      ma
+      hoTen
+      diaChiEmail
+    }
+  }
+}
+```
+
+Hai truy vấn dùng cùng endpoint nhưng response khác nhau: truy vấn tổng quan chỉ có các trường đã chọn ở từng chiến dịch; truy vấn chi tiết trả thêm nội dung và người nhận của chiến dịch có ID được truyền qua `variables`. Có thể gửi cả hai request trong `Notification.Api.http`.

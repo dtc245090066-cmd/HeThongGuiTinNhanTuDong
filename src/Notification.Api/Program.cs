@@ -3,6 +3,7 @@ using Notification.Api.Services;
 using Notification.Infrastructure.Data;
 using Notification.Infrastructure.Messaging;
 using Notification.Api.Hubs;
+using Notification.Api.GraphQL;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +22,9 @@ builder.Services.AddSingleton<INotificationPublisher, RabbitMqPublisher>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen();
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<CampaignQueries>();
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
@@ -47,6 +51,7 @@ app.UseAuthorization();
 
 app.UseCors("NotificationClients");
 app.MapControllers();
+app.MapGraphQL("/graphql");
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
