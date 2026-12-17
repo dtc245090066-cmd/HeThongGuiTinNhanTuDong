@@ -162,3 +162,37 @@ query CampaignDetail($id: Int!) {
 ```
 
 Hai truy vấn dùng cùng endpoint nhưng response khác nhau: truy vấn tổng quan chỉ có các trường đã chọn ở từng chiến dịch; truy vấn chi tiết trả thêm nội dung và người nhận của chiến dịch có ID được truyền qua `variables`. Có thể gửi cả hai request trong `Notification.Api.http`.
+
+## Luồng REST bên ngoài đến gRPC nội bộ
+
+`Notification.Api` là REST API công khai tại `http://localhost:5047`; các request GET chiến dịch được chuyển tiếp bằng generated gRPC client tới `Notification.Grpc` tại `http://localhost:5055`. gRPC service đọc SQL Server và trả protobuf; REST API ánh xạ kết quả thành JSON theo các DTO hiện có. Luồng dữ liệu:
+
+```text
+HTTP GET /api/campaigns/{id}
+  -> Notification.Api (REST controller)
+  -> CampaignQuery.GetCampaign (gRPC client)
+  -> Notification.Grpc (gRPC server)
+  -> SQL Server
+  <- protobuf reply
+  <- HTTP JSON response
+```
+
+Chạy thử trên Windows, từ thư mục gốc, mở hai terminal:
+
+1. Khởi chạy gRPC service:
+
+   ```powershell
+   dotnet run --project src\Notification.Grpc\Notification.Grpc.csproj
+   ```
+
+   Service lắng nghe HTTP/2 không mã hóa trên `localhost:5055` để phục vụ giao tiếp nội bộ trong môi trường phát triển.
+
+2. Khởi chạy REST API:
+
+   ```powershell
+   dotnet run --project src\Notification.Api\Notification.Api.csproj --launch-profile http
+   ```
+
+3. Gửi `GET http://localhost:5047/api/campaigns` và `GET http://localhost:5047/api/campaigns/1` từ `Notification.Api.http`. Chọn ID chiến dịch tồn tại để nhận chi tiết; ID không tồn tại vẫn trả `404`. Nếu gRPC service không khả dụng, REST API trả `503 Service Unavailable`.
+
+API và gRPC service cùng dùng `ConnectionStrings:DefaultConnection` để truy cập SQL Server. Các thao tác ghi/tạo và bắt đầu chiến dịch hiện vẫn được xử lý trong REST API; các thao tác GET chiến dịch là luồng demo REST-to-gRPC.

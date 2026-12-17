@@ -1,12 +1,18 @@
 using Microsoft.AspNetCore.Mvc;
+using Google.Protobuf.WellKnownTypes;
+using Grpc.Core;
 using Notification.Api.DTOs;
 using Notification.Api.Services;
+using Notification.Grpc.Contracts;
+using GrpcStatusCode = global::Grpc.Core.StatusCode;
 
 namespace Notification.Api.Controllers;
 
 [ApiController]
 [Route("api/campaigns")]
-public class CampaignsController(ICampaignService dichVuChienDich) : ControllerBase
+public class CampaignsController(
+    ICampaignService dichVuChienDich,
+    CampaignQuery.CampaignQueryClient grpcCampaignQuery) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType<CampaignDetailResponse>(StatusCodes.Status201Created)]
@@ -25,23 +31,73 @@ public class CampaignsController(ICampaignService dichVuChienDich) : ControllerB
 
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<CampaignResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<IReadOnlyList<CampaignResponse>>> LayDanhSachChienDich(
         CancellationToken tokenHuy)
     {
-        var chienDichs = await dichVuChienDich.LayDanhSachChienDichAsync(tokenHuy);
-        return Ok(chienDichs);
+        try
+        {
+            var reply = await grpcCampaignQuery.GetCampaignsAsync(
+                new Empty(),
+                cancellationToken: tokenHuy);
+            var chienDichs = reply.Campaigns.Select(chienDich => new CampaignResponse
+            {
+                Ma = chienDich.Ma,
+                TenChienDich = chienDich.TenChienDich,
+                TieuDe = chienDich.TieuDe,
+                TrangThai = chienDich.TrangThai,
+                NgayTao = chienDich.NgayTao.ToDateTimeOffset(),
+                SoLuongNguoiNhan = chienDich.SoLuongNguoiNhan
+            }).ToArray();
+
+            return Ok(chienDichs);
+        }
+        catch (RpcException exception) when (exception.StatusCode == GrpcStatusCode.Unavailable)
+        {
+            return GrpcServiceUnavailable();
+        }
     }
 
     [HttpGet("{id:int}")]
     [ProducesResponseType<CampaignDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<CampaignDetailResponse>> LayChiTietChienDich(
         int id,
         CancellationToken tokenHuy)
     {
-        var chienDich = await dichVuChienDich.LayChiTietChienDichAsync(id, tokenHuy);
+        try
+        {
+            var chienDich = await grpcCampaignQuery.GetCampaignAsync(
+                new CampaignIdRequest { Id = id },
+                cancellationToken: tokenHuy);
+            var response = new CampaignDetailResponse
+            {
+                Ma = chienDich.Ma,
+                TenChienDich = chienDich.TenChienDich,
+                TieuDe = chienDich.TieuDe,
+                NoiDung = chienDich.NoiDung,
+                TrangThai = chienDich.TrangThai,
+                NgayTao = chienDich.NgayTao.ToDateTimeOffset(),
+                NgayBatDau = chienDich.NgayBatDau is not null
+                    ? chienDich.NgayBatDau.ToDateTimeOffset()
+                    : null,
+                NgayHoanThanh = chienDich.NgayHoanThanh is not null
+                    ? chienDich.NgayHoanThanh.ToDateTimeOffset()
+                    : null,
+                SoLuongNguoiNhan = chienDich.SoLuongNguoiNhan,
+                NguoiNhans = chienDich.NguoiNhans.Select(nguoiNhan => new RecipientResponse
+                {
+                    Ma = nguoiNhan.Ma,
+                    HoTen = nguoiNhan.HoTen,
+                    DiaChiEmail = nguoiNhan.DiaChiEmail,
+                    NgayTao = nguoiNhan.NgayTao.ToDateTimeOffset()
+                }).ToList()
+            };
 
-        if (chienDich is null)
+            return Ok(response);
+        }
+        catch (RpcException exception) when (exception.StatusCode == GrpcStatusCode.NotFound)
         {
             return NotFound(new ProblemDetails
             {
@@ -50,8 +106,10 @@ public class CampaignsController(ICampaignService dichVuChienDich) : ControllerB
                 Detail = $"Khong co chien dich voi ma {id}."
             });
         }
-
-        return Ok(chienDich);
+        catch (RpcException exception) when (exception.StatusCode == GrpcStatusCode.Unavailable)
+        {
+            return GrpcServiceUnavailable();
+        }
     }
 
     [HttpPost("{id:int}/start")]
@@ -91,5 +149,15 @@ public class CampaignsController(ICampaignService dichVuChienDich) : ControllerB
             Title = tieuDe,
             Detail = chiTiet
         };
+    }
+
+    private ObjectResult GrpcServiceUnavailable()
+    {
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+        {
+            Status = StatusCodes.Status503ServiceUnavailable,
+            Title = "Dich vu chien dich tam thoi khong kha dung",
+            Detail = "Khong the ket noi toi dich vu gRPC noi bo."
+        });
     }
 }

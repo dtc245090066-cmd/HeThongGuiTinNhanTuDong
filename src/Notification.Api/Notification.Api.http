@@ -1,5 +1,23 @@
 @Notification.Api_HostAddress = http://localhost:5047
 
+### REST list request; Notification.Api forwards this to CampaignQuery.GetCampaigns over gRPC
+GET {{Notification.Api_HostAddress}}/api/campaigns
+Accept: application/json
+
+###
+
+### REST detail request; change the ID to an existing campaign
+GET {{Notification.Api_HostAddress}}/api/campaigns/1
+Accept: application/json
+
+###
+
+### REST detail request for a missing campaign (expected HTTP 404)
+GET {{Notification.Api_HostAddress}}/api/campaigns/2147483647
+Accept: application/json
+
+###
+
 GET {{Notification.Api_HostAddress}}/swagger/v1/swagger.json
 Accept: application/json
 

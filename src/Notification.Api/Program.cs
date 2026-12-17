@@ -4,6 +4,7 @@ using Notification.Infrastructure.Data;
 using Notification.Infrastructure.Messaging;
 using Notification.Api.Hubs;
 using Notification.Api.GraphQL;
+using Notification.Grpc.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +18,12 @@ builder.Services.AddDbContext<ApplicationDbContext>(tuyChon =>
 
 builder.Services.AddScoped<ICampaignService, CampaignService>();
 builder.Services.AddScoped<ICampaignRealtimeNotifier, CampaignRealtimeNotifier>();
+builder.Services.AddGrpcClient<CampaignQuery.CampaignQueryClient>(tuyChon =>
+{
+    var diaChi = builder.Configuration["Grpc:CampaignServiceUrl"]
+        ?? throw new InvalidOperationException("Chua cau hinh Grpc:CampaignServiceUrl.");
+    tuyChon.Address = new Uri(diaChi);
+});
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
 builder.Services.AddSingleton<INotificationPublisher, RabbitMqPublisher>();
 builder.Services.AddProblemDetails();
