@@ -129,21 +129,12 @@ public sealed class Worker(
         delivery.ThongBaoLoi = null;
 
         var campaign = delivery.Campaign;
-        campaign.TrangThai = await db.Deliveries
-            .Where(item => item.MaChienDich == campaign.Ma)
-            .AllAsync(
-                item => item.TrangThai == DeliveryStatus.Sent ||
-                        item.TrangThai == DeliveryStatus.Failed,
-                stoppingToken)
-            ? CampaignStatus.Completed
-            : CampaignStatus.Processing;
-
-        if (campaign.TrangThai == CampaignStatus.Completed)
-        {
-            campaign.NgayHoanThanh = DateTimeOffset.UtcNow;
-        }
-
         await db.SaveChangesAsync(stoppingToken);
+        await UpdateCampaignStatusAsync(
+            db,
+            campaign,
+            stoppingToken);
+        await db.Entry(campaign).ReloadAsync(stoppingToken);
 
         var deliveryEvent = new DeliveryRealtimeEvent(
             delivery.Ma,
@@ -167,6 +158,55 @@ public sealed class Worker(
                 campaign.TrangThai.ToString(),
                 DateTimeOffset.UtcNow),
             stoppingToken);
+    }
+
+    private static async Task UpdateCampaignStatusAsync(
+        ApplicationDbContext db,
+        Notification.Core.Entities.Campaign campaign,
+        CancellationToken cancellationToken)
+    {
+        var allTerminal = await db.Deliveries
+            .Where(item => item.MaChienDich == campaign.Ma)
+            .AllAsync(
+                item => item.TrangThai == DeliveryStatus.Sent ||
+                        item.TrangThai == DeliveryStatus.Failed,
+                cancellationToken);
+
+        if (allTerminal)
+        {
+            var hasFailures = await db.Deliveries
+                .Where(item => item.MaChienDich == campaign.Ma)
+                .AnyAsync(
+                    item => item.TrangThai == DeliveryStatus.Failed,
+                    cancellationToken);
+            var completedStatus = hasFailures
+                ? CampaignStatus.CompletedWithErrors
+                : CampaignStatus.Completed;
+            var completedAt = DateTimeOffset.UtcNow;
+
+            await db.Campaigns
+                .Where(item =>
+                    item.Ma == campaign.Ma &&
+                    item.TrangThai != CampaignStatus.Completed &&
+                    item.TrangThai != CampaignStatus.CompletedWithErrors)
+                .ExecuteUpdateAsync(
+                    update => update
+                        .SetProperty(item => item.TrangThai, completedStatus)
+                        .SetProperty(item => item.NgayHoanThanh, completedAt),
+                    cancellationToken);
+            return;
+        }
+
+        await db.Campaigns
+            .Where(item =>
+                item.Ma == campaign.Ma &&
+                item.TrangThai != CampaignStatus.Completed &&
+                item.TrangThai != CampaignStatus.CompletedWithErrors)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(
+                    item => item.TrangThai,
+                    CampaignStatus.Processing),
+                cancellationToken);
     }
 
     private async Task ConnectRealtimeAsync(CancellationToken cancellationToken)
@@ -248,5 +288,11 @@ public sealed class Worker(
             autoDelete: false,
             arguments: null,
             cancellationToken: cancellationToken);
+
+        await _channel.BasicQosAsync(
+            prefetchSize: 0,
+            prefetchCount: 1,
+            global: false,
+            cancellationToken);
     }
 }
